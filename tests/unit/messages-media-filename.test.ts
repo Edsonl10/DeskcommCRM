@@ -8,6 +8,7 @@ const { row, signed, fetchMedia, chain } = vi.hoisted(() => {
     media_mime: "application/zip",
     media_storage_path: "org/conv/id.zip" as string | null,
     media_url: "http://localhost/file.zip",
+    revoked_at: null as string | null,
     channel_session_id: "channel",
     metadata: { media_filename: "produção.cdr" } as Record<string, unknown>,
   };
@@ -53,9 +54,25 @@ beforeEach(() => {
   vi.clearAllMocks();
   row.type = "document";
   row.media_storage_path = "org/conv/id.zip";
+  row.revoked_at = null;
   row.metadata = { media_filename: "produção.cdr" };
   signed.mockResolvedValue({ data: { signedUrl: "https://example.test/signed" }, error: null });
   fetchMedia.mockResolvedValue({ buffer: Buffer.from("bytes"), mime: "application/zip" });
+});
+
+describe("download de mensagem apagada", () => {
+  it.each(["org/conv/id.zip", null])("bloqueia antes de assinar ou buscar do provedor (%s)", async (storagePath) => {
+    row.media_storage_path = storagePath;
+    row.revoked_at = "2026-12-09T13:00:00Z";
+
+    const res = await get();
+
+    expect(res.status).toBe(410);
+    expect(res.headers.get("Location")).toBeNull();
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(signed).not.toHaveBeenCalled();
+    expect(fetchMedia).not.toHaveBeenCalled();
+  });
 });
 describe("download com nome original", () => {
   it("assina com nome original e conserva o filtro de organização", async () => {

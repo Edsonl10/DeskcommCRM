@@ -1,5 +1,10 @@
 # PROJECT_STATE
 
+## Em validação — mensagem apagada pelo cliente (09/12/2026)
+- O WAHA informa o ID original curto na revogação. A ingestão agora encontra o ID curto ou composto na mesma organização e sessão e reaproveita a fila de reentrega se a mensagem ainda não chegou. Reentregas preservam o primeiro carimbo de revogação.
+- O Inbox destaca a mensagem apagada, remove o acesso ao anexo e a rota autenticada de mídia devolve 410. A mudança usa o campo `revoked_at` existente, sem migration. Uma URL do Storage emitida previamente pode funcionar até sua expiração.
+- Base da instalação: `c3e5345`, que inclui os nomes originais de anexos, o limite de upload e o editor ampliado. O PR #50 incorpora essa base. Próximo passo: validar e publicar pelo procedimento de emergência do fork se os workflows continuarem suspensos. Eventos de exclusão anteriores precisam estar disponíveis no arquivo de webhooks para eventual atualização retroativa.
+
 ## Em validação — tamanho do editor de mensagens enviadas (19/11/2026)
 - Ao abrir Editar mensagem no Inbox, o balão encolhia junto com o campo. O editor agora usa a largura disponível até 42 rem, cresce com o texto e oferece rolagem interna para conteúdo mais extenso. Cancelar e Salvar continuam no mesmo fluxo de edição.
 - Na VPS, o defeito foi reproduzido com campo de 177 px e 78 px de altura para 108 px de conteúdo. O CSS do aplicativo contém as novas regras de layout. Lint direcionado e 50 testes unitários passaram. A spec de Inbox cobre largura, altura e cancelamento com dados sintéticos. E2E em banco fresco e conferência da nova versão na VPS pendentes.
