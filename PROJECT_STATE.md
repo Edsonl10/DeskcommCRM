@@ -1,9 +1,10 @@
 # PROJECT_STATE
 
-## Em validação — mensagem apagada pelo cliente (09/12/2026)
-- O WAHA informa o ID original curto na revogação. A ingestão agora encontra o ID curto ou composto na mesma organização e sessão e reaproveita a fila de reentrega se a mensagem ainda não chegou. Reentregas preservam o primeiro carimbo de revogação.
-- O Inbox destaca a mensagem apagada, remove o acesso ao anexo e a rota autenticada de mídia devolve 410. A mudança usa o campo `revoked_at` existente, sem migration. Uma URL do Storage emitida previamente pode funcionar até sua expiração.
-- Base da instalação: `c3e5345`, que inclui os nomes originais de anexos, o limite de upload e o editor ampliado. O PR #50 incorpora essa base. Próximo passo: validar e publicar pelo procedimento de emergência do fork se os workflows continuarem suspensos. Eventos de exclusão anteriores precisam estar disponíveis no arquivo de webhooks para eventual atualização retroativa.
+## Publicado — mensagem apagada pelo cliente (09/12/2026)
+- App `80af252` publicado na VPS, fonte `80af2520905bab1065f84d525881f131b2f975ac`, árvore `95562f0fe0b7282f80f605504aa8457876219198`, imagem `deskcommcrm-local:80af252-revogacao`. Publicação de emergência com a base já instalada `c3e5345`, pois os checks do GitHub não executaram. PR #50 preserva essa base, com upload, nomes dos anexos e editor ampliado.
+- A ingestão relaciona o ID da mensagem do WhatsApp às formas gravadas na organização e sessão corretas e usa a fila existente em caso de evento fora de ordem. O Inbox sinaliza a revogação e a rota autenticada de mídia devolve 410. Sem migration. URLs diretas do Storage emitidas antes da revogação expiram pelo prazo existente.
+- Typecheck, lint direcionado, conferência dos fragmentos e 140 testes unitários aprovados. Na VPS, build, backup de banco e sessões, saúde do app e HTTP público aprovados. Apenas o app foi trocado. Retorno preparado e preservado em `/opt/backups/crm-revogacao-80af252`. Workflow E2E sem execução.
+- Conferência em produção: mensagem com anexo exibiu “Esta mensagem foi apagada”, destaque e zero controles de download. A rota autenticada de uma mensagem revogada devolveu `media_revoked`. A atualização retroativa por chave exata marcou **27 mensagens**, das quais **20 tinham anexo**, em transação com auditoria. Duas tentativas amplas excederam o tempo limite sem confirmação de escrita e foram substituídas pela busca indexada. Registros antigos sem identificação recuperável ficaram fora do reparo.
 
 ## Em validação — tamanho do editor de mensagens enviadas (19/11/2026)
 - Ao abrir Editar mensagem no Inbox, o balão encolhia junto com o campo. O editor agora usa a largura disponível até 42 rem, cresce com o texto e oferece rolagem interna para conteúdo mais extenso. Cancelar e Salvar continuam no mesmo fluxo de edição.
