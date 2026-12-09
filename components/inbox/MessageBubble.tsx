@@ -116,13 +116,12 @@ export function MessageBubble({
   const isContact = message.type === "contact";
   // Pino com coordenadas: o cartão substitui o corpo, que é só o mesmo link em texto.
   const localizacao = localizacaoDaMensagem(message);
-  // Figurinha sem caption: sem moldura de bolha (padrão WhatsApp).
-  const isBareSticker = hasMedia && message.type === "sticker" && !message.body;
   // Apagada pelo autor ("apagar para todos"). A linha continua no histórico —
   // sumir com ela deixaria a resposta seguinte respondendo ao nada —, mas o
   // texto não aparece: mostrá-lo seria expor justamente o que o cliente pediu
   // para tirar do ar.
   const apagada = Boolean(message.revoked_at);
+  const isBareSticker = !apagada && hasMedia && message.type === "sticker" && !message.body;
   const ocultaNoCrm = Boolean(message.metadata?.crm_hidden_at);
   const editada = Boolean(message.edited_at) && !apagada;
   const enviadaPeloAtendente = isOutbound && ["user", "crm"].includes(message.sent_via)
@@ -214,21 +213,22 @@ export function MessageBubble({
         // fez a spec achar que havia mensagem onde não havia (issue #1318).
         data-testid="message-bubble"
         className={cn(
-          "relative max-w-[75%] min-w-0 text-sm",
+          "relative min-w-0 text-sm",
+          editando ? "w-full max-w-2xl" : "max-w-[75%]",
           isBareSticker
             ? "px-0 py-0"
             : cn(
                 "rounded-2xl px-3 py-2 shadow-sm",
                 temMenu && "pr-8",
-                isOutbound
-                  ? "rounded-br-sm bg-primary text-primary-foreground"
-                  : "rounded-bl-sm bg-muted text-foreground",
+                isOutbound ? "rounded-br-sm" : "rounded-bl-sm",
+                apagada
+                  ? "border border-destructive/40 bg-destructive/10 text-foreground"
+                  : isOutbound ? "bg-primary text-primary-foreground" : "bg-muted text-foreground",
               ),
           isFailed && "border border-destructive",
           // A marca da busca é ANEL, não cor de fundo: o fundo já diz de quem é
           // a mensagem, e trocá-lo apagaria essa leitura justo na bolha achada.
           (searchMatch || destacada) && "ring-2 ring-foreground ring-offset-2 ring-offset-background",
-          apagada && "opacity-70",
         )}
       >
         {temMenu && (
@@ -344,7 +344,7 @@ export function MessageBubble({
           </div>
         )}
 
-        {editando ? (
+        {editando && !apagada ? (
           <div ref={editorRef} className="space-y-2">
             <textarea
               aria-label={t("Editar mensagem")}
@@ -357,16 +357,20 @@ export function MessageBubble({
                 }
               }}
               maxLength={4096}
-              className="min-h-20 w-full rounded-md border border-border bg-background p-2 text-foreground"
+              rows={4}
+              className="block field-sizing-content min-h-24 max-h-[min(18rem,40dvh)] w-full resize-y overflow-y-auto rounded-md border border-border bg-background p-2 text-foreground"
             />
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <Button size="sm" variant="ghost" disabled={ocupado} onClick={() => setEditando(false)}>{t("Cancelar")}</Button>
               <Button size="sm" disabled={ocupado || !texto.trim()} onClick={() => void salvarEdicao()}>{t("Salvar")}</Button>
             </div>
           </div>
         ) : apagada ? (
           <div className="space-y-1">
-            <p className="italic leading-snug opacity-70">{t("Esta mensagem foi apagada")}</p>
+            <p className="flex items-center gap-1.5 font-medium leading-snug">
+              <Trash size={16} className="shrink-0 text-destructive" aria-hidden />
+              {t("Esta mensagem foi apagada")}
+            </p>
             {/* O WhatsApp revoga o envio; o CRM conserva o corpo para auditoria
                 interna. Não revelamos texto de uma mensagem apagada pelo cliente. */}
             {isOutbound && message.body && (
@@ -411,7 +415,7 @@ export function MessageBubble({
         <div
           className={cn(
             "mt-1 flex items-center justify-end gap-1 text-[10px]",
-            isOutbound ? "text-primary-foreground" : "text-muted-foreground",
+            isOutbound && !apagada ? "text-primary-foreground" : "text-muted-foreground",
           )}
         >
           {editada && (

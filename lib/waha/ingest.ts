@@ -39,6 +39,7 @@ import { semAssinatura } from "@/lib/messaging/assinatura";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { ackToStatus } from "@/lib/types/messaging";
 import type { WahaEnvelope, WahaPayload } from "@/lib/waha/envelope";
+import { mediaFilenameOf } from "@/lib/waha/media-filename";
 import { bareWaMessageId, chatIdFromWaMessageId, wahaEchoExternalIds } from "@/lib/waha/message-id";
 import { logger } from "@/lib/logger";
 import {
@@ -594,6 +595,7 @@ async function ingerirMensagemDeGrupo(
       body: bodyOf(p),
       mediaUrl: mediaUrlOf(p),
       mediaMime: mediaMimeOf(p),
+      mediaFilename: mediaFilenameOf(p),
       temMidia: p.hasMedia === true,
       sentAt: dataDoTimestamp(p.timestamp, now),
       // `fromMe`: quem escreveu é o dono do número — o `pushName` é o da loja.
@@ -960,6 +962,7 @@ async function handleInbound(
       metadata: {
         raw_type: p.type,
         ack_name: p.ackName,
+        ...(mediaFilenameOf(p) ? { media_filename: mediaFilenameOf(p) } : {}),
         // O texto citado só entra quando NÃO há ponteiro: com a linha
         // resolvida, a citada no banco é a fonte da verdade — uma edição
         // posterior mudaria o que a tela mostra, e a cópia ficaria velha.
@@ -1392,6 +1395,7 @@ async function handleOutboundFromUserPhone(
       metadata: {
         raw_type: p.type,
         fromMe: true,
+        ...(mediaFilenameOf(p) ? { media_filename: mediaFilenameOf(p) } : {}),
         // Mesmo critério do inbound: cópia do texto só quando não há ponteiro.
         ...(citacao?.texto && !citadaId ? { reply_to_body: citacao.texto } : {}),
       },
@@ -1673,28 +1677,41 @@ async function handleMessageEdited(
     .eq("external_id", alvo);
 }
 
-/**
- * O autor apagou a mensagem ("apagar para todos").
- *
- * A linha NÃO é removida: sumir com ela apagaria o contexto das vizinhas — uma
- * resposta passaria a responder ao nada — e o histórico de quem atendeu. O
- * corpo também não é limpo aqui: quem decide o que mostrar é a tela, e apagar o
- * texto no banco impediria o próprio atendente de entender, depois, o que tinha
- * sido combinado antes do arrependimento.
- */
 async function handleMessageRevoked(
   admin: Admin,
   session: Session,
   p: WahaPayload,
 ): Promise<void> {
-  const alvo = bareWaMessageId(p.revokedMessageId ?? "");
-  if (!alvo) return;
+  // O WAHA entrega o ID curto da original. A recebida é gravada com o ID
+  // composto; no grupo ele também pode terminar com o JID do participante.
+  const id = p.revokedMessageId ?? "";
+  const alvo = /^(true|false)_/.test(id) ? id.split("_")[2] : id;
+  if (!alvo || !/^[A-Za-z0-9-]+$/.test(alvo)) return;
+  const composto = `(true|false)_[^_]+_${alvo}`;
+  const padrao = `^(${alvo}|${composto}|(true|false)_[^_]+@g[.]us_${alvo}_[^_]+)$`;
+  const { data: mensagens, error: erroLeitura } = await admin
+    .from("messages")
+    .select("id, revoked_at")
+    .eq("organization_id", session.organization_id)
+    .eq("channel_session_id", session.id)
+    .filter("external_id", "match", padrao);
+  if (erroLeitura) lancarFalhaDeIngestao("messages.select revogação", erroLeitura);
+  if (!mensagens?.length) {
+    // Os webhooks da mensagem e da exclusão podem chegar fora de ordem.
+    lancarFalhaDeIngestao("messages.select revogação", { message: "Mensagem original ainda não registrada" });
+  }
 
-  await admin
+  const pendentes = mensagens.filter((mensagem) => !mensagem.revoked_at).map((mensagem) => mensagem.id);
+  if (pendentes.length === 0) return;
+
+  const { error: erroGravacao } = await admin
     .from("messages")
     .update({ revoked_at: new Date().toISOString() })
     .eq("organization_id", session.organization_id)
-    .eq("external_id", alvo);
+    .eq("channel_session_id", session.id)
+    .in("id", pendentes)
+    .is("revoked_at", null);
+  if (erroGravacao) lancarFalhaDeIngestao("messages.update revogação", erroGravacao);
 }
 
 /**

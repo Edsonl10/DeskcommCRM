@@ -93,6 +93,15 @@ let orgId = "";
 let autoraId = "";
 let originalAtendente = "";
 let originalCliente = "";
+let mensagemEditavel = "";
+const TEXTO_PARA_EDITAR = [
+  "O orçamento fica válido por 30 dias.",
+  "Podemos reservar o material até sexta-feira.",
+  "A produção começa depois da aprovação da arte.",
+  "O prazo passa a contar no próximo dia útil.",
+  "Avisaremos quando o pedido estiver pronto.",
+  "A retirada pode ser feita no balcão.",
+].join("\n");
 
 async function insere(tabela: string, valores: Record<string, unknown>): Promise<string> {
   const { data, error } = await db.from(tabela).insert(valores).select("id").single();
@@ -154,6 +163,58 @@ async function abrirConversa(page: Page, conversaId: string): Promise<void> {
 /** A bolha por IDENTIDADE (`data-testid`), nunca por classe de aparência. */
 const bolhas = (page: Page) => page.getByTestId("message-bubble");
 
+test("revogação do WhatsApp destaca o anexo recebido e bloqueia a URL do CRM", async ({ page }, testInfo) => {
+  const conversa = await conversaComMensagem(`Cliente revogação ${SUFIXO}`, "Início do teste de revogação");
+  const chat = "5511999991234@lid";
+  const original = randomUUID().replaceAll("-", "");
+  const acao = randomUUID().replaceAll("-", "");
+  const caminho = `${orgId}/${conversa}/revogacao-${SUFIXO}.txt`;
+  const arquivo = db.storage.from("whatsapp-media");
+  const { error } = await arquivo.upload(caminho, "Documento sintético", { contentType: "text/plain" });
+  if (error) throw error;
+
+  try {
+    const mensagem = await insere("messages", {
+      organization_id: orgId,
+      contact_id: contatos.at(-1)!,
+      conversation_id: conversa,
+      channel_session_id: canal,
+      direction: "inbound",
+      type: "document",
+      status: "delivered",
+      body: "Use este documento de teste",
+      media_storage_path: caminho,
+      media_mime: "text/plain",
+      sent_at: new Date().toISOString(),
+      external_id: `false_${chat}_${original}`,
+    });
+    await login(page, creds.users.agent!.email);
+    await abrirConversa(page, conversa);
+    const bolha = page.locator(`[data-message-id="${mensagem}"]`).getByTestId("message-bubble");
+    await expect(bolha.getByRole("link", { name: /Baixar/ })).toBeVisible();
+    const url = `/api/v1/messages/${mensagem}/media`;
+    expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(302);
+
+    const revogacao = await page.request.post(`/api/v1/webhooks/waha/citacao-revogacao-${SUFIXO}`, {
+      data: {
+        event: "message.revoked",
+        session: `citacao-${SUFIXO}`,
+        payload: { revokedMessageId: original, after: { id: `false_${chat}_${acao}`, fromMe: false }, before: null },
+      },
+    });
+    expect(revogacao.status()).toBe(200);
+    await expect(bolha.getByText("Esta mensagem foi apagada")).toBeVisible({ timeout: 30_000 });
+    await expect(bolha.getByText("Use este documento de teste")).toHaveCount(0);
+    await expect(bolha.getByRole("link", { name: /Baixar/ })).toHaveCount(0);
+    const bloqueada = await page.request.get(url, { maxRedirects: 0 });
+    expect(bloqueada.status()).toBe(410);
+    expect(bloqueada.headers().location).toBeUndefined();
+    await testInfo.attach("mensagem-revogada", { body: await bolha.screenshot(), contentType: "image/png" });
+  } finally {
+    await arquivo.remove([caminho]);
+  }
+});
+
 test.beforeAll(async () => {
   // A organização é a do próprio usuário de teste: conversa semeada noutra org
   // não apareceria para ele, e o caso falharia por RLS parecendo defeito de tela.
@@ -172,9 +233,33 @@ test.beforeAll(async () => {
     display_name: `Canal citação ${SUFIXO}`,
     status: "WORKING",
     webhook_secret_encrypted: "\\x00",
+    webhook_path_token: `citacao-revogacao-${SUFIXO}`,
   });
   await conversaComMensagem(`Cliente citação A ${SUFIXO}`, `Bom dia, queria saber do orçamento ${SUFIXO}`);
-  await conversaComMensagem(`Cliente citação B ${SUFIXO}`, `Olá, é sobre outro assunto ${SUFIXO}`);
+  const conversaEdicao = await conversaComMensagem(`Cliente citação B ${SUFIXO}`, `Olá, é sobre outro assunto ${SUFIXO}`);
+  mensagemEditavel = await insere("messages", {
+    organization_id: orgId,
+    contact_id: contatos.at(-1)!,
+    conversation_id: conversaEdicao,
+    channel_session_id: canal,
+    direction: "outbound",
+    type: "text",
+    status: "sent",
+    sent_via: "user",
+    sent_by_user_id: creds.users.agent!.id,
+    body: TEXTO_PARA_EDITAR,
+    sent_at: new Date().toISOString(),
+    external_id: `edicao-${SUFIXO}`,
+  });
+
+  await insere("messages", {
+    organization_id: orgId, contact_id: contatos[0], conversation_id: conversas[0],
+    channel_session_id: canal, direction: "inbound", type: "document", status: "received",
+    sent_via: "external_device", media_mime: "application/zip", media_size_bytes: 1500382,
+    media_storage_path: `${orgId}/${conversas[0]}/teste-anexo.zip`,
+    metadata: { media_filename: "adesivo - 500 unidades recorte - produção.cdr" },
+    sent_at: new Date().toISOString(),
+  });
 
   const { data: autora, error: erroAutora } = await db.auth.admin.createUser({
     email: `citacao-${SUFIXO}@example.test`, password: creds.password, email_confirm: true,
@@ -319,4 +404,60 @@ test.describe("responder citando", () => {
       "a citação sobreviveu à troca de conversa",
     ).toHaveCount(0);
   });
+});
+
+
+test("anexo mostra nome completo inclusive quando o transporte identifica ZIP", async ({ page }) => {
+  await login(page, creds.users.agent!.email);
+  await abrirConversa(page, conversas[0]!);
+  const nome = "adesivo - 500 unidades recorte - produção.cdr";
+  const link = page.getByRole("link", { name: `Baixar ${nome} (1,4 MB)`, exact: true });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute("title", nome);
+  const texto = link.getByText(nome, { exact: true });
+  expect(await texto.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  const pasta = path.join(EVIDENCE, "nomes-arquivos");
+  fs.mkdirSync(pasta, { recursive: true });
+  await page.screenshot({ path: path.join(pasta, "anexo-sintetico.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(link).toBeVisible();
+  expect(await texto.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});
+
+test("edição de mensagem alarga o balão e mostra todo o texto de várias linhas", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await login(page, creds.users.agent!.email);
+  await abrirConversa(page, conversas[1]!);
+
+  const bolha = page.locator(`[data-message-id="${mensagemEditavel}"]`).getByTestId("message-bubble");
+  const larguraDeLeitura = await bolha.evaluate((el) => el.getBoundingClientRect().width);
+  await bolha.hover();
+  await bolha.getByRole("button", { name: "Opções da mensagem" }).click();
+  await page.getByRole("menuitem", { name: "Editar mensagem", exact: true }).click();
+
+  const campo = bolha.getByRole("textbox", { name: "Editar mensagem" });
+  await expect(campo).toBeFocused();
+  await expect(campo).toHaveValue(TEXTO_PARA_EDITAR);
+  const medirCampo = () => campo.evaluate((el) => ({
+    largura: el.clientWidth,
+    altura: el.clientHeight,
+    rolagem: el.scrollHeight - el.clientHeight,
+  }));
+  const inicial = await medirCampo();
+  expect(inicial.largura).toBeGreaterThan(larguraDeLeitura);
+  expect(inicial.rolagem).toBeLessThanOrEqual(1);
+
+  await campo.fill(`${TEXTO_PARA_EDITAR}\nObrigada pela preferência!\nAté logo.`);
+  const expandido = await medirCampo();
+  expect(expandido.altura).toBeGreaterThan(inicial.altura);
+  expect(expandido.rolagem).toBeLessThanOrEqual(1);
+  await expect(bolha.getByRole("button", { name: "Salvar", exact: true })).toBeInViewport();
+  await test.info().attach("editor de mensagem expandido", {
+    body: await bolha.screenshot(), contentType: "image/png",
+  });
+
+  await bolha.getByRole("button", { name: "Cancelar", exact: true }).click();
+  await expect(campo).toHaveCount(0);
+  await expect(bolha).toContainText("A retirada pode ser feita no balcão.");
+  await expect(bolha).not.toContainText("Obrigada pela preferência!");
 });
