@@ -1,5 +1,10 @@
 # PROJECT_STATE
 
+## Em validação — mensagem apagada pelo cliente (09/12/2026)
+- O WAHA informa o ID original curto na revogação. A ingestão agora encontra o ID curto ou composto na mesma organização e sessão e reaproveita a fila de reentrega se a mensagem ainda não chegou. Reentregas preservam o primeiro carimbo de revogação.
+- O Inbox destaca a mensagem apagada, remove o acesso ao anexo e a rota autenticada de mídia devolve 410. A mudança usa o campo `revoked_at` existente, sem migration. Uma URL do Storage emitida previamente pode funcionar até sua expiração.
+- Próximo passo: validar o teste do webhook, a atualização visual e a recusa de download no CI. Implantar as imagens do fork por digest após os checks e verificar a versão na VPS. Eventos de exclusão anteriores precisam estar disponíveis no arquivo de webhooks para uma eventual atualização retroativa.
+
 ## Em validação — bloqueio indevido por descadastro (10/11/2026)
 - A auditoria da instalação registrou `contact.blocked` com `stop_keyword` na ingestão de uma mensagem comercial. A regra anterior confundia o trecho “para de enviar pra vc” com um pedido de descadastro.
 - O detector compartilhado considera o destinatário e ordens de compra ao interpretar pedidos de cessação. Os controles cobrem pedidos explícitos e a entrada normal de mensagens. Sem migration ou mudança no fluxo de desbloqueio.

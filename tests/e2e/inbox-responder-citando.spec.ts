@@ -154,6 +154,58 @@ async function abrirConversa(page: Page, conversaId: string): Promise<void> {
 /** A bolha por IDENTIDADE (`data-testid`), nunca por classe de aparência. */
 const bolhas = (page: Page) => page.getByTestId("message-bubble");
 
+test("revogação do WhatsApp destaca o anexo recebido e bloqueia a URL do CRM", async ({ page }, testInfo) => {
+  const conversa = await conversaComMensagem(`Cliente revogação ${SUFIXO}`, "Início do teste de revogação");
+  const chat = "5511999991234@lid";
+  const original = randomUUID().replaceAll("-", "");
+  const acao = randomUUID().replaceAll("-", "");
+  const caminho = `${orgId}/${conversa}/revogacao-${SUFIXO}.txt`;
+  const arquivo = db.storage.from("whatsapp-media");
+  const { error } = await arquivo.upload(caminho, "Documento sintético", { contentType: "text/plain" });
+  if (error) throw error;
+
+  try {
+    const mensagem = await insere("messages", {
+      organization_id: orgId,
+      contact_id: contatos.at(-1)!,
+      conversation_id: conversa,
+      channel_session_id: canal,
+      direction: "inbound",
+      type: "document",
+      status: "delivered",
+      body: "Use este documento de teste",
+      media_storage_path: caminho,
+      media_mime: "text/plain",
+      sent_at: new Date().toISOString(),
+      external_id: `false_${chat}_${original}`,
+    });
+    await login(page, creds.users.agent!.email);
+    await abrirConversa(page, conversa);
+    const bolha = page.locator(`[data-message-id="${mensagem}"]`).getByTestId("message-bubble");
+    await expect(bolha.getByRole("link", { name: /Baixar/ })).toBeVisible();
+    const url = `/api/v1/messages/${mensagem}/media`;
+    expect((await page.request.get(url, { maxRedirects: 0 })).status()).toBe(302);
+
+    const revogacao = await page.request.post(`/api/v1/webhooks/waha/citacao-revogacao-${SUFIXO}`, {
+      data: {
+        event: "message.revoked",
+        session: `citacao-${SUFIXO}`,
+        payload: { revokedMessageId: original, after: { id: `false_${chat}_${acao}`, fromMe: false }, before: null },
+      },
+    });
+    expect(revogacao.status()).toBe(200);
+    await expect(bolha.getByText("Esta mensagem foi apagada")).toBeVisible({ timeout: 30_000 });
+    await expect(bolha.getByText("Use este documento de teste")).toHaveCount(0);
+    await expect(bolha.getByRole("link", { name: /Baixar/ })).toHaveCount(0);
+    const bloqueada = await page.request.get(url, { maxRedirects: 0 });
+    expect(bloqueada.status()).toBe(410);
+    expect(bloqueada.headers().location).toBeUndefined();
+    await testInfo.attach("mensagem-revogada", { body: await bolha.screenshot(), contentType: "image/png" });
+  } finally {
+    await arquivo.remove([caminho]);
+  }
+});
+
 test.beforeAll(async () => {
   // A organização é a do próprio usuário de teste: conversa semeada noutra org
   // não apareceria para ele, e o caso falharia por RLS parecendo defeito de tela.
@@ -172,6 +224,7 @@ test.beforeAll(async () => {
     display_name: `Canal citação ${SUFIXO}`,
     status: "WORKING",
     webhook_secret_encrypted: "\\x00",
+    webhook_path_token: `citacao-revogacao-${SUFIXO}`,
   });
   await conversaComMensagem(`Cliente citação A ${SUFIXO}`, `Bom dia, queria saber do orçamento ${SUFIXO}`);
   await conversaComMensagem(`Cliente citação B ${SUFIXO}`, `Olá, é sobre outro assunto ${SUFIXO}`);
