@@ -38,6 +38,8 @@ export const AUDIT_ACTIONS = [
   "auth.mfa_enrolled",
   "auth.mfa_success",
   "auth.mfa_failed",
+  "auth.mfa_email_recovery_requested",
+  "auth.mfa_email_recovery_verified",
   "auth.recovery_code_used",
   "nuvemshop.connected",
   "nuvemshop.disconnected",

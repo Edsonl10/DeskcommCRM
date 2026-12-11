@@ -14,6 +14,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { requireRole } from "@/lib/auth/require-role";
+import { readMfaRecovery } from "@/lib/auth/email-mfa-recovery";
 import { loadAuthUser, orgAtivaSemPortao, resolveActiveOrg } from "@/lib/auth/server";
 import type { AuthUser, Role } from "@/lib/auth/types";
 import { createClient } from "@/lib/supabase/server";
@@ -23,6 +24,10 @@ vi.mock("@/lib/auth/server", async (importOriginal) => {
   return { ...real, loadAuthUser: vi.fn(), resolveActiveOrg: vi.fn(), orgAtivaSemPortao: vi.fn() };
 });
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/auth/email-mfa-recovery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/email-mfa-recovery")>()),
+  readMfaRecovery: vi.fn(async () => null),
+}));
 vi.mock("@/lib/audit", () => ({
   audit: vi.fn(async () => undefined),
   isServiceRoleConfigured: () => false,
@@ -101,6 +106,20 @@ describe("requireRole — MFA é política de sessão, não de cadastro", () => 
     preparar({ role: "admin", temFator: false, aal: "aal1" });
     const r = await requireRole("admin", { requestId: "req-3" });
     expect(r.ok).toBe(true);
+  });
+
+  it("nega ações durante recuperação por e-mail mesmo sem fator cadastrado", async () => {
+    preparar({ role: "admin", temFator: false, aal: "aal1" });
+    vi.mocked(readMfaRecovery).mockResolvedValueOnce({
+      pending_since: "2026-12-11T10:00:00Z",
+      enrollment_hash: null,
+      enrollment_expires_at: null,
+      enrollment_factor_id: null,
+      sessions_revoked_at: null,
+    });
+    const result = await requireRole("admin");
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect((await result.response.json()).error.code).toBe("mfa_required");
   });
 
   it("QUEM TEM FATOR PROVA — mesmo num papel que a política não obriga", async () => {

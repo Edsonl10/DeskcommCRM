@@ -15,6 +15,7 @@ import { redirect } from "next/navigation";
 import { logger } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { mfaRecoveryBlocksSession, readMfaRecovery } from "@/lib/auth/email-mfa-recovery";
 import {
   empresaExigeMfa,
   avaliaPoliticaDeMfa,
@@ -524,21 +525,22 @@ export async function sessionAal(): Promise<"aal1" | "aal2" | null> {
 }
 
 /**
- * A sessão está em dívida com a MFA? Verdadeiro só quando as TRÊS valem:
- * o papel exige MFA, o usuário JÁ cadastrou um fator, e a sessão é `aal1`.
- *
- * A condição do meio não é detalhe: sem ela, o admin que ainda não cadastrou
- * ficaria trancado do lado de fora — inclusive das rotas necessárias para
- * cadastrar. Quem ainda não tem fator continua sendo tratado pelo gate de
- * cadastro do `app/app/layout.tsx`.
+ * A recuperação por e-mail bloqueia o acesso até confirmar o fator novo.
+ * Para quem tem MFA cadastrado, a sessão precisa comprovar o segundo fator.
  */
-export async function mfaEmDivida(): Promise<boolean> {
+export async function mfaEmDivida(userId?: string): Promise<boolean> {
   // ⚠️ NÃO PERGUNTA MAIS A POLÍTICA, e a mudança é o que impede o cadastro
   // opcional de virar um buraco: começava por `requiresMfa(...)`, então, com a
   // exigência desligada, quem ativasse a verificação POR VONTADE PRÓPRIA teria o
   // fator ignorado na sessão — o mesmo que não ter.
   //
   // Cadastrar e provar são perguntas diferentes. Quem TEM fator prova, sempre.
-  if (!(await isMfaEnrolled())) return false;
+  const actorId = userId ?? (await loadAuthUser())?.id;
+  const [enrolled, recovery] = await Promise.all([
+    isMfaEnrolled(),
+    actorId ? readMfaRecovery(actorId) : null,
+  ]);
+  if (recovery && (await mfaRecoveryBlocksSession(recovery))) return true;
+  if (!enrolled) return false;
   return (await sessionAal()) !== "aal2";
 }

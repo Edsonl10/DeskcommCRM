@@ -25,6 +25,7 @@ vi.mock("@/lib/auth/server", async (importOriginal) => {
   return { ...real, loadAuthUser: vi.fn(), resolveActiveOrg: vi.fn(), orgAtivaSemPortao: vi.fn() };
 });
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/auth/email-mfa-recovery", () => ({ readMfaRecovery: vi.fn(async () => null) }));
 vi.mock("@/lib/audit", () => ({
   audit: vi.fn(async () => undefined),
   isServiceRoleConfigured: () => false,
@@ -71,7 +72,7 @@ describe("leitura dos fatores de MFA — falha devolvida não vira 'sem fator'",
 
   it("…e mfaEmDivida não responde 'sem dívida' — as rotas que a chamam direto não liberam", async () => {
     preparar(async () => ({ data: null, error: FALHA_DO_GETUSER }));
-    await expect(mfaEmDivida()).rejects.toBe(FALHA_DO_GETUSER);
+    await expect(mfaEmDivida(USER_ID)).rejects.toBe(FALHA_DO_GETUSER);
   });
 
   it("…e requireRole NÃO devolve ok:true para a sessão aal1", async () => {

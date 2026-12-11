@@ -22,6 +22,7 @@ vi.mock("@/lib/auth/server", () => ({
   orgAtivaSemPortao: vi.fn(),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
+vi.mock("@/lib/auth/email-mfa-recovery", () => ({ readMfaRecovery: vi.fn(async () => null) }));
 vi.mock("@/lib/audit", () => ({ audit: vi.fn(async () => undefined) }));
 
 const USER_ID = "11111111-1111-4111-8111-111111111111";
