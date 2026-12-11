@@ -21,6 +21,7 @@ import type { NextResponse } from "next/server";
 import type { User } from "@supabase/supabase-js";
 import { fail, type ApiError } from "@/lib/api/wrappers";
 import { EscritaDePlatformAdminNegada } from "@/lib/auth/recusa-de-escrita-de-admin";
+import { mfaRecoveryBlocksSession, readMfaRecovery } from "@/lib/auth/email-mfa-recovery";
 import { mfaEmDivida } from "@/lib/auth/server";
 import { createClient } from "@/lib/supabase/server";
 
@@ -56,6 +57,9 @@ export async function requirePlatformAdmin(): Promise<PlatformAdminContext> {
   if (!paRow) {
     redirect("/admin/forbidden");
   }
+
+  const recovery = await readMfaRecovery(user.id);
+  if (recovery && await mfaRecoveryBlocksSession(recovery)) redirect("/app/inbox");
 
   if (paRow.mfa_required) {
     const { data: aalData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -94,7 +98,7 @@ export async function requirePlatformAdminEscrita(): Promise<PlatformAdminContex
   if (ctx.platformAdmin.scope !== "full") {
     throw new EscritaDePlatformAdminNegada("forbidden_scope");
   }
-  if (await mfaEmDivida()) {
+  if (await mfaEmDivida(ctx.user.id)) {
     throw new EscritaDePlatformAdminNegada("mfa_required");
   }
   return ctx;

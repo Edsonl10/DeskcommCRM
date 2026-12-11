@@ -30,6 +30,7 @@ import { fail, type ApiError } from "@/lib/api/wrappers";
 import { audit } from "@/lib/audit";
 import { CODIGO_ORG_DIVERGENTE, HEADER_ORG_DA_ABA } from "@/lib/auth/org-da-aba";
 import { loadAuthUser, mfaEmDivida, orgAtivaSemPortao } from "@/lib/auth/server";
+import { mfaRecoveryBlocksSession, readMfaRecovery } from "@/lib/auth/email-mfa-recovery";
 import { ROLE_RANK, type ActiveOrg, type AuthUser, type Role } from "@/lib/auth/types";
 import { traduzir } from "@/lib/i18n/dicionario";
 import { STATUS_OPERANTE, ehOperante } from "@/lib/organizacao/operante";
@@ -216,9 +217,15 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
   }
 
   if (user.is_platform_admin && !user.support && allowPlatformAdmin !== false) {
-    if (allowPlatformAdmin === "leitura") return { ok: true, user, org };
+    if (allowPlatformAdmin === "leitura") {
+      const recovery = await readMfaRecovery(user.id);
+      if (recovery && (await mfaRecoveryBlocksSession(recovery))) {
+        return { ok: false, response: fail("mfa_required", t(MENSAGEM_DE_MFA), 403, { requestId }) };
+      }
+      return { ok: true, user, org };
+    }
     if (user.platform_admin_scope === "full") {
-      if (await mfaEmDivida()) {
+      if (await mfaEmDivida(user.id)) {
         void audit({
           action: "authz.denied",
           actorUserId: user.id,
@@ -240,7 +247,7 @@ export async function requireRole(min: Role, opts: RequireRoleOpts = {}): Promis
   // permissões com a de MFA em cada botão/consulta. Nenhuma decisão é cacheada.
   // Capturar a rejeição mantém a precedência: papel insuficiente continua 403,
   // e uma falha de MFA só é propagada quando essa checagem seria necessária.
-  const mfaPendente = mfaEmDivida().then(
+  const mfaPendente = mfaEmDivida(user.id).then(
     (required) => ({ required }),
     (error: unknown) => ({ error }),
   );

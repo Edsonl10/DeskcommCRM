@@ -9225,6 +9225,33 @@ export const DICIONARIO: Traducoes = {
   "Use um código de recuperação para reconfigurar sua autenticação em duas etapas.": {
     es: "Usa un código de recuperación para reconfigurar tu autenticación en dos pasos.",
   },
+  "Recuperar por e-mail": { es: "Recuperar por correo" },
+  "Receba um código no e-mail da sua conta para configurar um novo autenticador.": {
+    es: "Recibe un código en el correo de tu cuenta para configurar un nuevo autenticador.",
+  },
+  "Usar um código de recuperação salvo": { es: "Usar un código de recuperación guardado" },
+  "Volte ao login e entre com sua senha antes de pedir o código.": {
+    es: "Vuelve al inicio de sesión y entra con tu contraseña antes de solicitar el código.",
+  },
+  "Muitas tentativas. Aguarde alguns minutos e tente novamente.": {
+    es: "Demasiados intentos. Espera unos minutos y vuelve a intentarlo.",
+  },
+  "Código inválido ou expirado. Confira o código ou solicite outro.": {
+    es: "El código no es válido o ha vencido. Comprueba el código o solicita otro.",
+  },
+  "O serviço de recuperação por e-mail está indisponível. Tente novamente mais tarde.": {
+    es: "El servicio de recuperación por correo no está disponible. Inténtalo más tarde.",
+  },
+  "Código enviado. Confira sua caixa de entrada e a pasta de spam.": {
+    es: "Código enviado. Revisa tu bandeja de entrada y la carpeta de correo no deseado.",
+  },
+  "Código recebido por e-mail": { es: "Código recibido por correo" },
+  "Digite os 12 caracteres do código. Depois, cadastre um novo autenticador para entrar.": {
+    es: "Introduce los 12 caracteres del código. Después, registra un nuevo autenticador para entrar.",
+  },
+  "Confirmar código": { es: "Confirmar código" },
+  "Enviar outro código": { es: "Enviar otro código" },
+  "Enviar código por e-mail": { es: "Enviar código por correo" },
   "Voltar ao login": { es: "Volver al inicio de sesión" },
   "Definir nova senha": { es: "Definir nueva contraseña" },
   "Escolha uma nova senha para sua conta": { es: "Elige una nueva contraseña para tu cuenta" },

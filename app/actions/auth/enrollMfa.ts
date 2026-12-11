@@ -4,6 +4,11 @@ import QRCode from "qrcode";
 import { redirect } from "next/navigation";
 
 import { marcaDaSaida } from "@/lib/branding/saida";
+import {
+  mayEnrollAfterRecovery,
+  readMfaRecovery,
+} from "@/lib/auth/email-mfa-recovery";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 export type EnrollMfaResult =
@@ -24,6 +29,12 @@ export async function enrollMfa(): Promise<EnrollMfaResult> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/login");
+
+  const state = await readMfaRecovery(user.id);
+  const recovery = state?.pending_since ? state : null;
+  if (recovery && !(await mayEnrollAfterRecovery(recovery))) {
+    return { ok: false, error: "enroll_failed" };
+  }
 
   // Drop any stale unverified TOTP factors (idempotent re-enroll).
   const { data: existing } = await supabase.auth.mfa.listFactors();
@@ -60,6 +71,21 @@ export async function enrollMfa(): Promise<EnrollMfaResult> {
   });
   if (error || !data) {
     return { ok: false, error: "enroll_failed", message: error?.message };
+  }
+
+  if (recovery) {
+    const { data: bound, error: bindError } = await createAdminClient()
+      .from("user_mfa_email_recovery")
+      .update({ enrollment_factor_id: data.id })
+      .eq("user_id", user.id)
+      .eq("enrollment_hash", recovery.enrollment_hash)
+      .gt("enrollment_expires_at", new Date().toISOString())
+      .select("user_id")
+      .maybeSingle();
+    if (bindError || !bound) {
+      await supabase.auth.mfa.unenroll({ factorId: data.id });
+      return { ok: false, error: "enroll_failed" };
+    }
   }
 
   // supabase-js returns: { id, type: "totp", totp: { qr_code (svg string), uri, secret } }

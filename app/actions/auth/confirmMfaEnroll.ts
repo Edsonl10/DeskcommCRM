@@ -6,6 +6,10 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { audit, isServiceRoleConfigured } from "@/lib/audit";
+import {
+  mayEnrollAfterRecovery,
+  readMfaRecovery,
+} from "@/lib/auth/email-mfa-recovery";
 import { generateRecoveryCodes, hashRecoveryCode } from "@/lib/auth/recovery-codes";
 
 export type ConfirmMfaEnrollResult =
@@ -39,6 +43,14 @@ export async function confirmMfaEnroll(
     return { ok: false, error: "invalid_code" };
   }
 
+  const state = await readMfaRecovery(user.id);
+  const recovery = state?.pending_since ? state : null;
+  if (recovery && (
+    recovery.enrollment_factor_id !== factorId || !(await mayEnrollAfterRecovery(recovery))
+  )) {
+    return { ok: false, error: "verify_failed" };
+  }
+
   const { data: challenge, error: challengeErr } = await supabase.auth.mfa.challenge({
     factorId,
   });
@@ -53,6 +65,27 @@ export async function confirmMfaEnroll(
   });
   if (verifyErr) {
     return { ok: false, error: "verify_failed", message: verifyErr.message };
+  }
+
+  if (recovery) {
+    const { data: completed, error: completeError } = await createAdminClient()
+      .from("user_mfa_email_recovery")
+      .update({
+        pending_since: null,
+        enrollment_hash: null,
+        enrollment_expires_at: null,
+        enrollment_factor_id: null,
+        session_id: null,
+        code_hash: null,
+        expires_at: null,
+      })
+      .eq("user_id", user.id)
+      .eq("enrollment_hash", recovery.enrollment_hash)
+      .eq("enrollment_factor_id", factorId)
+      .gt("enrollment_expires_at", new Date().toISOString())
+      .select("user_id")
+      .maybeSingle();
+    if (completeError || !completed) return { ok: false, error: "verify_failed" };
   }
 
   // Generate + hash 10 recovery codes.
@@ -78,7 +111,7 @@ export async function confirmMfaEnroll(
   await audit({
     action: "auth.mfa_enrolled",
     actorUserId: user.id,
-    metadata: { recovery_codes_generated: codes.length },
+    metadata: { recovery_codes_generated: codes.length, recovered_by_email: Boolean(recovery) },
     requestId,
     ip,
     userAgent,

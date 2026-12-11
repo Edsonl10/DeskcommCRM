@@ -2,6 +2,12 @@ import { InterfaceRefresh } from "@/hooks/auth/InterfaceRefresh";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { isMfaEnrolled, loadAuthUser, requiresMfa, resolveActiveOrg } from "@/lib/auth/server";
+import {
+  MFA_ENROLLMENT_COOKIE,
+  mayEnrollAfterRecovery,
+  mfaRecoveryBlocksSession,
+  readMfaRecovery,
+} from "@/lib/auth/email-mfa-recovery";
 import { DEFAULT_VISIBILITY_MODE, roleAtLeast, type VisibilityMode } from "@/lib/auth/types";
 import { clientePelaAgendaLigado } from "@/lib/schemas/settings";
 import { AuthProvider } from "@/hooks/auth/AuthProvider";
@@ -36,7 +42,18 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const user = await loadAuthUser();
   if (!user) redirect("/login");
 
-  let activeOrg = await resolveActiveOrg(user);
+  const [resolvedOrg, state] = await Promise.all([
+    resolveActiveOrg(user),
+    readMfaRecovery(user.id),
+  ]);
+  const recovery = state?.pending_since ? state : null;
+  if (recovery && !(await mayEnrollAfterRecovery(recovery))) {
+    redirect("/login/recovery?method=email&next=%2Fapp%2Finbox");
+  }
+  if (state && !recovery && await mfaRecoveryBlocksSession(state)) {
+    redirect("/login?next=%2Fapp%2Finbox");
+  }
+  let activeOrg = resolvedOrg;
 
   // Sem organização ativa existem DOIS estados, e eles pedem telas opostas:
   //
@@ -324,11 +341,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <ImpersonateBanner impersonating={impersonating} />
         <ConexaoCaidaBanner caidas={conexoesCaidas} />
         {faixa !== null && <FaixaDaCobranca faixa={faixa} fuso={orgFuso} />}
-        {needsMfaGate ? (
+        {needsMfaGate || recovery || store.get(MFA_ENROLLMENT_COOKIE) ? (
           // Gate always mounted for MFA-required roles; it latches the blocking
           // decision client-side so the enroll Server Action's revalidation
           // can't tear down the recovery-codes screen mid-flow.
-          <MfaEnrollGate enrolled={enrolled}>{shell}</MfaEnrollGate>
+          <MfaEnrollGate enrolled={enrolled && !recovery}>{shell}</MfaEnrollGate>
         ) : (
           shell
         )}
