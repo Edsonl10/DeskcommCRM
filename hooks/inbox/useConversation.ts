@@ -15,6 +15,7 @@ export function useConversation(id: string | null, enabled: boolean) {
     queryKey: ["conversation", id],
     enabled: enabled && !!id,
     retry: false,
+    refetchInterval: ({ state }) => state.data?.inbox_shared ? 10_000 : false,
     queryFn: () =>
       apiClient
         .get<{ data: ConversationWithContact }>(`/api/v1/conversations/${id}`)

@@ -199,7 +199,7 @@ export function ConversationHeader({
           <ChannelLogo channel={conversation.channel_sessions} size={20} />
           {c ? <NomeDoContatoEditavel key={c.id} contact={c} as="h2" className="min-w-0 truncate text-sm font-semibold" /> : <h2 className="text-sm font-semibold">{displayName}</h2>}
           <Badge variant="outline" className="h-4 shrink-0 px-1.5 text-[10px]">
-            {conversation.inbox_state === "waiting" ? t("Aguardando") : t(STATUS_LABEL[status] ?? status)}
+            {conversation.inbox_shared || conversation.inbox_state === "waiting" ? t("Aguardando") : t(STATUS_LABEL[status] ?? status)}
           </Badge>
           {conversation.departments && (
             <Badge variant="outline" className="max-w-36 min-w-0 shrink truncate" title={conversation.departments.name}>

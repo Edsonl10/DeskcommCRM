@@ -42,9 +42,15 @@ export function normalizarVisaoInbox(value: string | null): InboxView {
 export function aplicarVisaoInbox<Q extends {
   eq: (column: string, value: string) => Q;
   neq: (column: string, value: string) => Q;
+  or: (filters: string) => Q;
 }>(query: Q, view: InboxView, userId: string, role: Role, permissions: unknown): Q {
+  // O id vem da sessão autenticada. O banco verifica o setor inclusive
+  // para quem pode consultar "Todos". Uma consulta antes da paginação.
+  if (view === "waiting") {
+    return query.or(`and(inbox_state.eq.waiting,assigned_to_user_id.eq.${userId}),inbox_shared.eq.true`);
+  }
   let q = view === "all" ? query.neq("inbox_state", "closed") : query.eq("inbox_state", view);
-  if (view === "active" || view === "waiting" ||
+  if (view === "active" ||
       (view !== "all" && !permissaoGlobalInbox(role, permissions, view))) {
     q = q.eq("assigned_to_user_id", userId);
   }

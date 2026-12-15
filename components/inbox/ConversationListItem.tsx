@@ -228,6 +228,7 @@ export function ConversationListItem({
   const rotuloCanal = rotuloDoCanalDaConversa(canal, t);
 
   const temSelos =
+    conversation.inbox_shared ||
     visibleTags.length > 0 ||
     (mostrarAtendente && comando.quem === "humano") ||
     (mostrarCanal && rotuloCanal != null) ||
@@ -359,6 +360,11 @@ export function ConversationListItem({
 
             {temSelos && (
               <div className="mt-1.5 flex flex-wrap items-center gap-1 pr-12 md:pr-7">
+                {conversation.inbox_shared && (
+                  <Badge variant="outline" className="h-5 max-w-full truncate text-xs text-warning-fg">
+                    {t("Fila do setor")}{conversation.departments?.name && ` · ${conversation.departments.name}`}
+                  </Badge>
+                )}
                 {visibleTags.map((t) => (
                   <ChipDeEtiqueta key={t} tag={t} className="h-4 px-1.5 text-[10px]" />
                 ))}

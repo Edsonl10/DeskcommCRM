@@ -27,8 +27,12 @@ describe("visões do Inbox e autorização individual", () => {
   });
   it("lista e contagem usam o mesmo predicado e Ativos permanece pessoal", () => {
     const calls: unknown[] = [];
-    const query = { eq: (key: string, value: string) => { calls.push(["eq", key, value]); return query; },
+    const query = { or: (filter: string) => { calls.push(["or",filter]); return query; },
+      eq: (key: string, value: string) => { calls.push(["eq", key, value]); return query; },
       neq: (key: string, value: string) => { calls.push(["neq", key, value]); return query; } };
+    aplicarVisaoInbox(query, "waiting", "eu", "agent", {});
+    expect(calls).toEqual([["or","and(inbox_state.eq.waiting,assigned_to_user_id.eq.eu),inbox_shared.eq.true"]]);
+    calls.length = 0;
     aplicarVisaoInbox(query, "active", "eu", "admin", {});
     expect(calls).toEqual([["eq", "inbox_state", "active"], ["eq", "assigned_to_user_id", "eu"]]);
     calls.length = 0;

@@ -330,7 +330,7 @@ export function InboxLayout({ initialSelectedId = null, rascunho = null }: Inbox
   // A leitura da conversa aberta é do upstream e fica: sem ela o contador de
   // não-lidas nunca zera para quem abre a conversa.
   useMarkAsRead(
-    selectedConversation?.id ?? null,
+    selectedConversation?.inbox_shared ? null : selectedConversation?.id ?? null,
     selectedConversation?.unread_count_for_assignee ?? 0,
   );
 
@@ -796,9 +796,10 @@ export function InboxLayout({ initialSelectedId = null, rascunho = null }: Inbox
               key={rascunhoVivo ? `rascunho:${rascunhoVivo.conversationId}` : "composer"}
               ref={composerRef}
               conversationId={selectedConversation.id}
-              blockedReason={supportReadonly ? "Acompanhamento somente leitura" : blockedReason}
+              blockedReason={supportReadonly ? "Acompanhamento somente leitura" :
+                selectedConversation.inbox_shared ? t("Assuma o atendimento para responder.") : blockedReason}
               janelaFechada={motivoDaJanela}
-              disabled={["closed", "archived", "resolved"].includes(selectedConversation.status ?? "") || (selectedConversation.assigned_to_user_id != null && selectedConversation.assigned_to_user_id !== user.id && activeOrg?.role !== "manager" && activeOrg?.role !== "admin")}
+              disabled={selectedConversation.inbox_shared || ["closed", "archived", "resolved"].includes(selectedConversation.status ?? "") || (selectedConversation.assigned_to_user_id != null && selectedConversation.assigned_to_user_id !== user.id && activeOrg?.role !== "manager" && activeOrg?.role !== "admin")}
               contactName={selectedConversation.contacts?.name ?? null}
               respondendo={respondendo}
               onCancelarResposta={() => setRespondendo(null)}

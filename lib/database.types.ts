@@ -4835,6 +4835,7 @@ export type Database = {
           active_ai_agent_id: string | null
           active_intent: string | null
           assigned_at: string | null
+          shared_waiting: boolean
           assigned_department_id: string | null
           assigned_to_user_id: string | null
           assigned_to_user_name: string | null
@@ -4881,6 +4882,7 @@ export type Database = {
           active_ai_agent_id?: string | null
           active_intent?: string | null
           assigned_at?: string | null
+          shared_waiting?: boolean
           assigned_department_id?: string | null
           assigned_to_user_id?: string | null
           assigned_to_user_name?: string | null
@@ -4927,6 +4929,7 @@ export type Database = {
           active_ai_agent_id?: string | null
           active_intent?: string | null
           assigned_at?: string | null
+          shared_waiting?: boolean
           assigned_department_id?: string | null
           assigned_to_user_id?: string | null
           assigned_to_user_name?: string | null
@@ -10873,6 +10876,7 @@ export type Database = {
           active_ai_agent_id: string | null
           active_intent: string | null
           assigned_at: string | null
+          shared_waiting: boolean
           assigned_department_id: string | null
           assigned_to_user_id: string | null
           assigned_to_user_name: string | null
@@ -10936,6 +10940,7 @@ export type Database = {
           active_ai_agent_id: string | null
           active_intent: string | null
           assigned_at: string | null
+          shared_waiting: boolean
           assigned_department_id: string | null
           assigned_to_user_id: string | null
           assignee_kind: string | null

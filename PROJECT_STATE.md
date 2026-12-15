@@ -1,5 +1,10 @@
 # PROJECT_STATE
 
+## Publicado — fila compartilhada do setor (15/12/2026)
+- Aguardando reúne a espera pessoal e a fila humana do setor. Sem equipe disponível, o primeiro aceite define o responsável. A distribuição normal continua quando há equipe disponível. Ver `docs/features/fila-compartilhada-setor.md`.
+- Migração 9011 aplicada após backup. Aplicativo `b66e279` combina a versão `80af252` com a fila do PR #52. Distribuidor `cbf6b57`. Saúde pública e interna confirmada. O agendador e a sessão do WhatsApp foram preservados.
+- Typecheck, lint direcionado e 160 testes de aplicação passaram. Na VPS, 20 testes de banco e uma disputa de aceite pela API passaram em ambiente isolado com PostgreSQL 17. A interface com sessões reais distintas e a suíte completa do GitHub Actions continuam sem validação.
+
 ## Publicado — mensagem apagada pelo cliente (09/12/2026)
 - App `80af252` publicado na VPS, fonte `80af2520905bab1065f84d525881f131b2f975ac`, árvore `95562f0fe0b7282f80f605504aa8457876219198`, imagem `deskcommcrm-local:80af252-revogacao`. Publicação de emergência com a base já instalada `c3e5345`, pois os checks do GitHub não executaram. PR #50 preserva essa base, com upload, nomes dos anexos e editor ampliado.
 - A ingestão relaciona o ID da mensagem do WhatsApp às formas gravadas na organização e sessão corretas e usa a fila existente em caso de evento fora de ordem. O Inbox sinaliza a revogação e a rota autenticada de mídia devolve 410. Sem migration. URLs diretas do Storage emitidas antes da revogação expiram pelo prazo existente.

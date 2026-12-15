@@ -28,6 +28,7 @@ const DEFAULT_BATCH_SIZE = 100;
 
 export type RoutingOutcome =
   | "assigned"
+  | "shared_waiting"
   | "skipped_manual"
   | "skipped_already_assigned"
   | "skipped_unsupported_mode"
@@ -57,6 +58,7 @@ interface EventRow {
 
 const EMPTY_OUTCOMES = (): Record<RoutingOutcome, number> => ({
   assigned: 0,
+  shared_waiting: 0,
   skipped_manual: 0,
   skipped_already_assigned: 0,
   skipped_unsupported_mode: 0,
@@ -236,25 +238,39 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
     now,
   });
 
+  // O setor decide sob o mesmo lock mesmo com zero candidatos. Sem setor
+  // permanece o backoff original do canal.
+  const reserveDepartment = () => admin.rpc("fn_department_routing_claim", {
+    p_org: orgId, p_conversation: conversationId, p_channel: conv.channel_session_id,
+    p_department: departmentId!, p_department_snapshot: departmentSnapshot!,
+    p_candidates: eligibles.map((candidate) => ({
+      user_id: candidate.userId, schedule: candidate.scheduleSnapshot ?? {},
+    })),
+  });
+
   switch (action.kind) {
+    case "requeue":
     case "assign": {
-      let assignedUserId = action.userId;
-      const response = departmentId ? await admin.rpc("fn_department_routing_claim", {
+      if (action.kind === "requeue" && !departmentId) {
+        await notice(orgId, conversationId, "no_eligible");
+        await requeueEvent(event, now, action.attempts, { reason: "no_eligible" }, action.nextAttemptAt);
+        return "requeued_no_eligible";
+      }
+      const chosen = action.kind === "assign" ? action.userId : null;
+      const response = departmentId ? await reserveDepartment() : await admin.rpc("fn_channel_routing_claim", {
         p_org: orgId, p_conversation: conversationId, p_channel: conv.channel_session_id,
-        p_department: departmentId, p_department_snapshot: departmentSnapshot!,
-        p_candidates: eligibles.map((candidate) => ({
-          user_id: candidate.userId, schedule: candidate.scheduleSnapshot ?? {},
-        })),
-      }) : await admin.rpc("fn_channel_routing_claim", {
-        p_org: orgId, p_conversation: conversationId, p_channel: conv.channel_session_id,
-        p_user: action.userId, p_reason: "routing",
-        p_schedule: eligibles.find((candidate) => candidate.userId === action.userId)?.scheduleSnapshot ?? {},
+        p_user: chosen!, p_reason: "routing",
+        p_schedule: eligibles.find((candidate) => candidate.userId === chosen)?.scheduleSnapshot ?? {},
       });
       const { data, error } = response;
       if (error) throw new Error(`${departmentId ? "fn_department_routing_claim" : "fn_channel_routing_claim"}: ${error.message}`);
       const departmentResult = departmentId ? data as { result: string; user_id?: string } : null;
       const result = departmentResult?.result ?? data;
-      if (departmentResult?.user_id) assignedUserId = departmentResult.user_id;
+      if (departmentId && result === "shared_waiting") {
+        await markDone(event, result, { department_id: departmentId });
+        return result;
+      }
+      const assignedUserId = departmentResult?.user_id ?? chosen;
       if (result === "already_assigned" || result === "conversation_changed") {
         await markDone(event, "assign_lost_race");
         return "assign_lost_race";
@@ -266,6 +282,7 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
         await requeueEvent(event, now, Math.min(event.attempts + 1, config.max_retries), { reason: result });
         return "requeued_no_eligible";
       }
+      if (!assignedUserId) throw new Error("routing_claim_missing_assignee");
       const leads = await adotarLeadsDoContato(
         admin,
         orgId,
@@ -294,11 +311,6 @@ async function processEvent(event: EventRow, now: Date): Promise<RoutingOutcome>
       }
       await markDone(event, outcome);
       return outcome;
-    }
-    case "requeue": {
-      await notice(orgId, conversationId, "no_eligible");
-      await requeueEvent(event, now, action.attempts, { reason: "no_eligible" }, action.nextAttemptAt);
-      return "requeued_no_eligible";
     }
 
   }

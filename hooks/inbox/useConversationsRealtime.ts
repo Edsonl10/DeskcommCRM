@@ -199,6 +199,10 @@ export function useConversationsRealtime(
     // chega de fora enquanto ninguém olha, e voltar para a aba é quando a
     // defasagem aparece. Segunda rede — a primeira é o Realtime.
     refetchOnWindowFocus: true,
+    // Quem perde acesso após o aceite não recebe o UPDATE via Realtime.
+    // Revalidar apenas enquanto houver fila compartilhada na lista aberta.
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some((page) => page.data.some((c) => c.inbox_shared)) ? 10_000 : false,
     // #2366 — A LISTA NÃO VOLTA AO SKELETON NUM REFETCH.
     //
     // A chave desta query muda depois de a primeira resposta chegar: quando
