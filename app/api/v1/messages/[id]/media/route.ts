@@ -23,6 +23,7 @@ import {
 } from "@/lib/channels";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { disposicaoDoAnexo, nomeDoAnexo } from "@/lib/messaging/media/filename";
 
 export const dynamic = "force-dynamic";
 
@@ -57,7 +58,7 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   // Filtro explícito de organization_id por doutrina (defense-in-depth).
   const { data: msg, error } = await supabase
     .from("messages")
-    .select("id, media_url, media_mime, media_storage_path, metadata, channel_session_id")
+    .select("id, type, media_url, media_mime, media_storage_path, metadata, channel_session_id, revoked_at")
     .eq("id", messageId)
     .eq("organization_id", activeOrg.orgId)
     .maybeSingle();
@@ -66,6 +67,12 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   }
   if (!msg) {
     return fail("not_found", t("Mensagem sem mídia."), 404, { requestId });
+  }
+  if (msg.revoked_at) {
+    return fail("media_revoked", t("Esta mensagem foi apagada"), 410, {
+      requestId,
+      headers: { "Cache-Control": "private, no-store" },
+    });
   }
   if (!msg.media_storage_path && !msg.media_url) {
     // A mídia foi podada pela retenção (o marcador `expired` da migration 0557 é
@@ -89,13 +96,15 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
     );
   }
 
+  const filename = msg.type === "document" ? nomeDoAnexo(msg.metadata) : null;
   if (msg.media_storage_path) {
     const admin = createAdminClient();
     const { data: signed, error: signErr } = await admin.storage
       .from("whatsapp-media")
-      .createSignedUrl(msg.media_storage_path, SIGNED_URL_TTL_S);
+      .createSignedUrl(msg.media_storage_path, SIGNED_URL_TTL_S, filename ? { download: filename } : undefined);
     if (!signErr && signed?.signedUrl) {
       const response = NextResponse.redirect(signed.signedUrl, 302);
+      response.headers.set("Cache-Control", "private, no-store");
       response.headers.set("X-Request-Id", requestId);
       return response;
     }
@@ -144,8 +153,9 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
         status: 200,
         headers: {
           "Content-Type": media.mime,
-          "Cache-Control": "private, max-age=60",
+          "Cache-Control": "private, no-store",
           "X-Request-Id": requestId,
+          ...(filename ? { "Content-Disposition": disposicaoDoAnexo(filename) } : {}),
         },
       });
     } catch {

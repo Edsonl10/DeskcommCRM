@@ -150,9 +150,18 @@ describe("MessageBubble — ações sobre mensagem própria", () => {
     expect(screen.getByText("Esta mensagem foi apagada")).toBeInTheDocument();
     expect(screen.getByText("valor combinado")).toBeInTheDocument();
     expect(screen.getByText("Visível só aqui no CRM")).toBeInTheDocument();
-    expect(screen.getByTestId("message-bubble").className).toContain("opacity-70");
+    expect(screen.getByTestId("message-bubble")).toHaveClass("border-destructive/40");
     rerender(<MessageBubble message={msg({ direction: "inbound", revoked_at: "2026-09-24T11:00:00Z", body: "texto do cliente" })} />);
     expect(screen.queryByText("texto do cliente")).not.toBeInTheDocument();
+  });
+
+  it("retira o download quando a mensagem recebida é apagada", () => {
+    const recebida = msg({ direction: "inbound", type: "document", media_storage_path: "org1/c1/prova.pdf" });
+    const { rerender } = render(<MessageBubble message={recebida} />);
+    expect(screen.getByRole("link", { name: /Baixar/ })).toBeInTheDocument();
+    rerender(<MessageBubble message={{ ...recebida, revoked_at: "2026-09-24T11:00:00Z" }} />);
+    expect(screen.getByText("Esta mensagem foi apagada")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Baixar/ })).not.toBeInTheDocument();
   });
 
   it("põe o menu dentro da bolha sem ocupar uma coluna ao lado", () => {
