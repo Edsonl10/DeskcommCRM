@@ -85,6 +85,52 @@ const NOT_NULL = { code: "23502", message: "null value in column violates not-nu
 const despacha = (admin: unknown, env: WahaEnvelope) =>
   dispatchWahaEvent(admin as never, SESSION as never, env, "req-1");
 
+describe("revogação recebida pelo WAHA", () => {
+  const evento: WahaEnvelope = {
+    event: "message.revoked",
+    payload: {
+      revokedMessageId: "3EB0ABC1234DEF5678",
+      after: { id: "false_5511999991234@lid_3EB0ACAO" },
+    },
+  };
+
+  function bancoDaRevogacao(mensagens: { id: string; revoked_at: string | null }[]) {
+    const filter = vi.fn(async () => ({ data: mensagens, error: null }));
+    const leitura = { eq: vi.fn().mockReturnThis(), filter };
+    const select = vi.fn(() => leitura);
+    const gravacao = { eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), is: vi.fn(async () => ({ error: null })) };
+    const update = vi.fn(() => gravacao);
+    const db = { from: vi.fn(() => ({ select, update })) };
+    return { db, leitura, filter, update, gravacao };
+  }
+
+  it("acha o ID curto e as formas compostas apenas na organização e sessão do evento", async () => {
+    const { db, leitura, filter, update, gravacao } = bancoDaRevogacao([{ id: "mensagem-1", revoked_at: null }]);
+    await despacha(db, evento);
+    expect(leitura.eq.mock.calls).toEqual([["organization_id", "org-1"], ["channel_session_id", "sessao-1"]]);
+    const [coluna, operador, padrao] = filter.mock.calls[0] as unknown as [string, string, string];
+    expect([coluna, operador]).toEqual(["external_id", "match"]);
+    const regex = new RegExp(padrao);
+    expect("3EB0ABC1234DEF5678").toMatch(regex);
+    expect("false_5511999991234@lid_3EB0ABC1234DEF5678").toMatch(regex);
+    expect("false_1234@g.us_3EB0ABC1234DEF5678_5511999991234@lid").toMatch(regex);
+    expect("false_5511999991234@lid_3EB0ACAO").not.toMatch(regex);
+    expect("false_5511999991234@lid_3EB0ABC1234DEF56789").not.toMatch(regex);
+    expect(update).toHaveBeenCalledOnce();
+    expect(gravacao.in).toHaveBeenCalledWith("id", ["mensagem-1"]);
+    expect(gravacao.is).toHaveBeenCalledWith("revoked_at", null);
+  });
+
+  it("reentrega um evento adiantado e preserva o carimbo se já foi aplicado", async () => {
+    const ausente = bancoDaRevogacao([]);
+    await expect(despacha(ausente.db, evento)).rejects.toBeInstanceOf(FalhaTransitoriaDeIngestao);
+    expect(ausente.update).not.toHaveBeenCalled();
+    const repetido = bancoDaRevogacao([{ id: "mensagem-1", revoked_at: "2026-12-09T12:00:00Z" }]);
+    await despacha(repetido.db, evento);
+    expect(repetido.update).not.toHaveBeenCalled();
+  });
+});
+
 describe("a régua: transitória ou permanente", () => {
   it.each([
     ["57014", true], // statement timeout — o caso medido

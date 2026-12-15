@@ -603,6 +603,9 @@ Este repositório pode ser trabalhado em computadores, chats e agentes diferente
 4. Não rediscuta decisões já registradas como aprovadas, salvo nova instrução explícita do usuário ou conflito técnico comprovado.
 5. Nunca registre segredos, tokens, senhas ou dados sensíveis no arquivo de estado.
 
+### Sincronização com o GitHub
+Para toda alteração de código, confirme que a versão entregue está na `main` do GitHub antes de dar o trabalho por concluído. Confira o conteúdo integrado e informe o commit ao usuário. Se a integração estiver bloqueada, registre a pendência e o motivo, mesmo que a versão já esteja em produção. Respeite pedidos explícitos de trabalho em outra branch ou sem integração.
+
 ### Regra de handoff
 Qualquer agente que assumir este projeto deve conseguir receber um pedido direto de alteração e se situar sozinho lendo o GitHub, as instruções permanentes e o `PROJECT_STATE.md`. O usuário não precisa dizer “continue de onde parou”.
 
