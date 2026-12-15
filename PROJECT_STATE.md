@@ -1,5 +1,9 @@
 # PROJECT_STATE
 
+## Em validação — fila compartilhada do setor (15/12/2026)
+- Inbox → Aguardando reúne espera própria e fila humana do setor. Sem equipe disponível, o retorno ao plantão preserva a fila até o primeiro aceite. Gestão e permissões explícitas preservadas. Detalhes em `docs/features/fila-compartilhada-setor.md`.
+- Migração 9011 e baseline sincronizados. 9010 reservada pela proposta de recuperação de conta. Typecheck, lint direcionado sem erros, 160 testes de aplicação e 20 casos de banco passaram localmente. PostgreSQL 16 isolado com substituto do tipo vetorial para a busca de IA, sem Docker. Falta validar CI e interface com sessões distintas, conferir revisão instalada, fazer backup e instalar banco, app e worker no servidor.
+
 ## Em validação — bloqueio indevido por descadastro (10/11/2026)
 - A auditoria da instalação registrou `contact.blocked` com `stop_keyword` na ingestão de uma mensagem comercial. A regra anterior confundia o trecho “para de enviar pra vc” com um pedido de descadastro.
 - O detector compartilhado considera o destinatário e ordens de compra ao interpretar pedidos de cessação. Os controles cobrem pedidos explícitos e a entrada normal de mensagens. Sem migration ou mudança no fluxo de desbloqueio.

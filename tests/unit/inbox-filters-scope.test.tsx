@@ -45,7 +45,7 @@ vi.mock("@/hooks/contacts/useContactTagVocabulary", () => ({
   useContactTagVocabulary: () => ({ data: tagsDoContatoRef.current }),
 }));
 vi.mock("@/hooks/inbox/useConversationCounts", () => ({
-  useConversationCounts: () => ({ data: { waiting: 3, active: 2, all: 5 } }),
+  useConversationCounts: () => ({ data: { waiting: 3, active: 2, all: 5, needs_assignment: 2 } }),
 }));
 
 vi.mock("@/hooks/team/useDepartments", () => ({
@@ -113,6 +113,15 @@ describe("visibleInboxTabs (lógica pura de visões)", () => {
 });
 
 describe("InboxFilters render — 3 visões + escopo", () => {
+  it("o aviso abre Aguardando e preserva o departamento escolhido", () => {
+    setOrg("manager", "all");
+    const onChange = vi.fn();
+    const value = { ...VALUE, tab: "all" as const, department_ids: ["setor"] };
+    render(<InboxFilters value={value} onChange={onChange} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver fila de espera" }));
+    expect(onChange).toHaveBeenCalledWith({ ...value, tab: "waiting" });
+  });
+
   it("centraliza a aba selecionada e indica as abas fora da coluna", () => {
     setOrg("manager", "all");
     let onResize: ResizeObserverCallback = () => {};

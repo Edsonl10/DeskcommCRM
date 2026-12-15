@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Pool } from "pg";
+import { Pool, type PoolClient } from "pg";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { runRoutingWorker } from "@/lib/routing/worker";
 import { routingPgSupabase } from "../support/routing-pg-supabase";
@@ -46,7 +46,30 @@ beforeEach(async () => {
     await q("insert into department_members(organization_id,department_id,user_id) values($1,$2,$3)",[org,department,user]);
     await q("insert into attendant_availability(organization_id,user_id,is_available,capacity,schedule) values($1,$2,true,0,'{}') on conflict(organization_id,user_id) do update set is_available=true,capacity=0,schedule='{}'",[org,user]);
   }
+  await q("update attendant_availability set last_heartbeat_at=now() where organization_id=$1",[org]);
 });
+async function asAgent<T>(id: string, run: (client: PoolClient) => Promise<T>) {
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    await client.query("select set_config('request.jwt.claims',$1,true)", [
+      JSON.stringify({ sub: id, role: "authenticated" }),
+    ]);
+    await client.query("set local role authenticated");
+    const value = await run(client);
+    await client.query("commit");
+    return value;
+  } catch (err) {
+    await client.query("rollback");
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+const visible = (user: string, id: string) => asAgent(user, async db =>
+  (await db.query("select inbox_shared(c) shared,inbox_state(c) state,fn_can_write_inbox(organization_id,id) writable from conversations c where id=$1",[id])).rows);
+const accept = (user: string, id: string) => asAgent(user, async db =>
+  (await db.query("select assigned_to_user_id from fn_conversation_assign($1,$2,$3,'claim',null,true)", [org,id,user])).rows);
 describe("departamentos instalados, sem nomes ou tenants fixos", () => {
   it("disponibilidade e configuração acordam eventos antigos sem depender do backoff", async () => {
     const a=await conversation();
@@ -99,9 +122,9 @@ describe("departamentos instalados, sem nomes ou tenants fixos", () => {
     const policy=randomUUID(); await q("insert into channel_routing_policies(id,organization_id,channel_session_id) values($1,$2,$3)",[policy,org,channel]);
     await q("insert into channel_routing_responsibles(organization_id,policy_id,user_id) values($1,$2,$3)",[org,policy,outsider]);
     const a=await conversation(otherDepartment);
-    expect(await claim(a.id,otherDepartment)).toMatchObject({result:"assigned",user_id:bruno});
+    expect((await claim(a.id,otherDepartment)).result).toBe("shared_waiting");
     await q("update departments set only_online=true where id=$1",[otherDepartment]);
-    expect((await claim((await conversation(otherDepartment)).id,otherDepartment)).result).toBe("no_eligible");
+    expect((await claim((await conversation(otherDepartment)).id,otherDepartment)).result).toBe("shared_waiting");
   });
   it("menor carga e fidelização usam fatos vigentes do setor", async () => {
     await q("update departments set distribution_method='least_loaded' where id=$1",[department]);
@@ -123,11 +146,62 @@ describe("departamentos instalados, sem nomes ou tenants fixos", () => {
     expect((await claim(a.id)).result).toBe("conversation_changed");
     const b=await conversation();
     await q("update department_members set receives_auto_distribution=false where organization_id=$1",[org]);
-    expect((await claim(b.id)).result).toBe("no_eligible");
+    expect((await claim(b.id)).result).toBe("shared_waiting");
     await q("update department_members set receives_auto_distribution=true where organization_id=$1",[org]);
     await q("update attendant_availability set capacity=1 where organization_id=$1",[org]);
-    await claim(b.id); await claim((await conversation()).id);
-    expect((await claim((await conversation()).id)).result).toBe("no_eligible");
+    expect((await claim(b.id)).result).toBe("shared_waiting");
+    await claim((await conversation()).id); await claim((await conversation()).id);
+    expect((await claim((await conversation()).id)).result).toBe("shared_waiting");
+  });
+  it.each(["offline", "indisponível"])("equipe %s: compartilha até um único aceite, inclusive após reconectar", async (mode) => {
+    await q(mode === "offline"
+      ? "update attendant_availability set last_heartbeat_at=now()-interval '4 minutes' where organization_id=$1"
+      : "update attendant_availability set is_available=false where organization_id=$1", [org]);
+    const {id} = await conversation();
+    const adapter = routingPgSupabase(pool);
+    vi.mocked(createAdminClient).mockReturnValue(adapter.client as never);
+    expect((await runRoutingWorker()).outcomes.shared_waiting).toBe(1);
+    expect(adapter.errors).toEqual([]);
+    await q("update attendant_availability set last_heartbeat_at=now(),is_available=true where organization_id=$1",[org]);
+    expect((await claim(id)).result).toBe("shared_waiting");
+    for (const user of [ana, bruno]) {
+      expect(await visible(user,id)).toEqual([{shared:true,state:"unassigned",writable:false}]);
+    }
+    expect(await visible(outsider,id)).toEqual([]);
+    await expect(accept(outsider,id)).rejects.toMatchObject({code:"42501"});
+    const wins = (await Promise.all([accept(ana,id),accept(bruno,id)])).flat();
+    expect(wins).toHaveLength(1);
+    const owner = wins[0].assigned_to_user_id;
+    expect(await visible(owner,id)).toEqual([{shared:false,state:"active",writable:true}]);
+    expect(await visible(owner===ana ? bruno : ana,id)).toEqual([]);
+    expect((await q("select shared_waiting from conversations where id=$1",[id])).rows[0].shared_waiting).toBe(false);
+    expect((await claim(id)).result).toBe("already_assigned");
+  });
+  it("fila manual respeita membros atuais, contatos pessoais, grupos e encerramento", async () => {
+    await q("update departments set distribution_method='manual' where id=$1",[department]);
+    const a=await conversation(), b=await conversation(department,undefined,{is_group:true});
+    expect(await visible(ana,a.id)).toEqual([{shared:true,state:"unassigned",writable:false}]);
+    expect(await visible(ana,b.id)).toEqual([]);
+    await q("delete from department_members where organization_id=$1 and user_id=$2",[org,ana]);
+    expect(await visible(ana,a.id)).toEqual([]);
+    await q("update contacts set is_personal=true where id=$1",[a.contact]);
+    expect(await visible(bruno,a.id)).toEqual([]);
+    await q("update contacts set is_personal=false where id=$1",[a.contact]);
+    await q("update conversations set status='closed' where id=$1",[a.id]);
+    expect(await visible(bruno,a.id)).toEqual([]);
+  });
+  it("separa a consulta global da fila de trabalho e preserva distribuição normal com alguém online", async () => {
+    await q("update user_organizations set inbox_permissions=jsonb_build_object('all',true) where organization_id=$1 and user_id=$2",[org,outsider]);
+    try {
+      const {id}=await conversation();
+      expect(await visible(outsider,id)).toEqual([{shared:false,state:"unassigned",writable:false}]);
+      await q("update attendant_availability set last_heartbeat_at=null where organization_id=$1 and user_id=$2",[org,ana]);
+      expect(await claim(id)).toMatchObject({result:"assigned",user_id:bruno});
+      expect(await visible(ana,id)).toEqual([]);
+      expect(await visible(bruno,id)).toEqual([{shared:false,state:"waiting",writable:true}]);
+    } finally {
+      await q("update user_organizations set inbox_permissions='{}' where organization_id=$1 and user_id=$2",[org,outsider]);
+    }
   });
   it("RPC de atribuição de setor é privada, sem conceder execução à sessão humana", async () => {
     const result=(await q("select has_function_privilege('authenticated','fn_department_routing_claim(uuid,uuid,uuid,uuid,jsonb,jsonb)','execute') human,has_function_privilege('anon','fn_prepare_conversation_department(uuid,uuid)','execute') anon")).rows[0];

@@ -14,6 +14,20 @@ import { ConversationListItem } from "./ConversationListItem";
 import { conversaDeExemplo } from "./__fixtures__/conversa";
 
 describe("ConversationListItem — etiqueta de grupo", () => {
+  it("identifica o setor de uma conversa compartilhada até o aceite", () => {
+    const shared = {
+      ...conversaDeExemplo.conversation,
+      assigned_to_user_id: null,
+      inbox_shared: true,
+      inbox_state: "unassigned" as const,
+      departments: {id:"setor", name:"Comercial"},
+    };
+    const {rerender} = render(<ConversationListItem conversation={shared} {...conversaDeExemplo.props} />);
+    expect(screen.getByText("Fila do setor · Comercial")).toBeInTheDocument();
+    rerender(<ConversationListItem conversation={{...shared, inbox_shared:false, inbox_state:"active", assigned_to_user_id:"ana"}} {...conversaDeExemplo.props} />);
+    expect(screen.queryByText(/Fila do setor/)).toBeNull();
+  });
+
   it("conversa de grupo tem a etiqueta Grupo", () => {
     render(
       <ConversationListItem

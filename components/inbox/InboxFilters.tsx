@@ -272,8 +272,12 @@ export function InboxFilters({ value, onChange }: Props) {
       {value.tab === "all" && (counts?.needs_assignment ?? 0) > 0 && (
         <p role="status" className="px-3 pt-2 text-sm text-warning-fg">
           {counts?.needs_assignment}{" "}
-          {t(
-            "atendimento(s) aguardando direcionamento. Confira a disponibilidade da equipe ou transfira para um atendente.",
+          {t("atendimento(s) sem responsável.")}{" "}
+          {(counts?.waiting ?? 0) > 0 && (
+            <button type="button" className="font-medium underline underline-offset-2"
+              onClick={() => onChange({ ...value, tab: "waiting" })}>
+              {t("Ver fila de espera")}
+            </button>
           )}
         </p>
       )}

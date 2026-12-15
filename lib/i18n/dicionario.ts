@@ -1606,6 +1606,10 @@ export const DICIONARIO: Traducoes = {
 
   // ─── Kanban ───
   "Apenas atrasados": { es: "Solo atrasados" },
+  "Fila do setor": { es: "Cola del departamento" },
+  "Ver fila de espera": { es: "Ver cola de espera" },
+  "atendimento(s) sem responsável.": { es: "atenciones sin responsable." },
+  "Assuma o atendimento para responder.": { es: "Asume la atención para responder." },
   "Sem responsável": { es: "Sin responsable" },
   "Editar campos": { es: "Editar campos" },
   "Linha do tempo": { es: "Línea de tiempo" },

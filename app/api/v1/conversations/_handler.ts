@@ -96,7 +96,7 @@ const SELECT_COLS = `
   snooze_until, created_at, updated_at,
   bot_silenced_until, last_handoff_at, last_handoff_reason,
   comando_da_conversa,
-  inbox_state,
+  inbox_state, inbox_shared,
   human_accepted_at, assigned_department_id,
   departments:assigned_department_id (id, name),
   contacts:contact_id (id, display_name, name, phone_number, is_anonymized, tags, is_blocked, is_personal, avatar_storage_path, force_human),
