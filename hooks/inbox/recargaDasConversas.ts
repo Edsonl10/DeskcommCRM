@@ -29,22 +29,77 @@ import type { QueryClient } from "@tanstack/react-query";
  * pedem a mesma recarga, e agrupar só um deles deixaria o outro cancelando.
  */
 const JANELA_MS = 150;
-const agendadas = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
+const JANELA_CONTAGENS_MS = 1_000;
 
-export function agendarRecargaDasConversas(qc: QueryClient): void {
-  if (agendadas.has(qc)) return;
-  agendadas.set(qc, setTimeout(() => descarregar(qc), JANELA_MS));
+type Lote = { ids: Set<string> | null };
+const agendadas = new WeakMap<QueryClient, Lote>();
+const contagens = new WeakMap<QueryClient, ReturnType<typeof setTimeout>>();
+
+/**
+ * As consultas do Inbox voltam a buscar ao receber foco. Uma leitura anterior
+ * ao evento não pode apagar a invalidação durante a espera. Cancelar aqui
+ * afeta só essas leituras de tela, nunca envio, notificações ou o canal.
+ */
+export function invalidarLeituraDoInbox(qc: QueryClient, queryKey: readonly unknown[]) {
+  if (document.visibilityState === "hidden") {
+    if (qc.isFetching({ queryKey })) void qc.cancelQueries({ queryKey });
+    void qc.invalidateQueries({ queryKey, refetchType: "none" });
+    return;
+  }
+  void qc.invalidateQueries({ queryKey });
 }
 
-function descarregar(qc: QueryClient): void {
-  // ponytail: espera por polling na janela; sem teto — uma busca que nunca
-  // termina adia a recarga até ela falhar, que é o que o cancelamento fazia pior.
+export function agendarRecargaDasConversas(qc: QueryClient, id?: string): void {
+  if (document.visibilityState === "hidden") {
+    agendadas.delete(qc);
+    clearTimeout(contagens.get(qc));
+    contagens.delete(qc);
+    invalidarLeituraDoInbox(qc, ["conversations"]);
+    invalidarLeituraDoInbox(qc, ["conversation-counts"]);
+    invalidarLeituraDoInbox(qc, ["conversation"]);
+    return;
+  }
+
+  const anterior = agendadas.get(qc);
+  if (anterior) {
+    if (id) anterior.ids?.add(id);
+    else anterior.ids = null;
+  } else {
+    const lote = { ids: id ? new Set([id]) : null };
+    agendadas.set(qc, lote);
+    setTimeout(() => descarregar(qc, lote), JANELA_MS);
+  }
+
+  // Uma contagem pode fazer duas leituras por etiqueta, além das abas.
+  // Janela fixa desde o primeiro evento para não adiar sob tráfego contínuo.
+  if (!contagens.has(qc)) {
+    contagens.set(
+      qc,
+      setTimeout(() => contar(qc), JANELA_CONTAGENS_MS),
+    );
+  }
+}
+
+function contar(qc: QueryClient): void {
+  if (qc.isFetching({ queryKey: ["conversation-counts"] })) {
+    contagens.set(
+      qc,
+      setTimeout(() => contar(qc), JANELA_MS),
+    );
+    return;
+  }
+  contagens.delete(qc);
+  invalidarLeituraDoInbox(qc, ["conversation-counts"]);
+}
+
+function descarregar(qc: QueryClient, lote: Lote): void {
+  if (agendadas.get(qc) !== lote) return;
   if (qc.isFetching({ queryKey: ["conversations"] }) > 0) {
-    agendadas.set(qc, setTimeout(() => descarregar(qc), JANELA_MS));
+    setTimeout(() => descarregar(qc, lote), JANELA_MS);
     return;
   }
   agendadas.delete(qc);
-  void qc.invalidateQueries({ queryKey: ["conversations"] });
-  void qc.invalidateQueries({ queryKey: ["conversation-counts"] });
-  void qc.invalidateQueries({ queryKey: ["conversation"] });
+  invalidarLeituraDoInbox(qc, ["conversations"]);
+  if (!lote.ids) invalidarLeituraDoInbox(qc, ["conversation"]);
+  else for (const id of lote.ids) invalidarLeituraDoInbox(qc, ["conversation", id]);
 }

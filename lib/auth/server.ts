@@ -179,7 +179,7 @@ export const loadAuthUser = cache(async (): Promise<AuthUser | null> => {
       message: error.message,
     });
   }
-  if (!user) return null;
+  if (error || !user) return null;
 
   // Platform admin e Org memberships consultados em paralelo no Supabase:
   // elimina round-trip sequencial a cada requisição.

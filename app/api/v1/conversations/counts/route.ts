@@ -80,28 +80,20 @@ export function contagemSoNaoLidas(sp: URLSearchParams): boolean {
 
 export async function GET(req: NextRequest): Promise<Response> {
   const requestId = randomUUID();
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authErr,
-  } = await supabase.auth.getUser();
-  if (authErr || !user) {
-    return fail("unauthenticated", "Auth required.", 401, { requestId });
-  }
-
-  const authUser = await loadAuthUser();
-  const ativa = await orgAtivaDaApi(authUser, requestId);
+  const user = await loadAuthUser();
+  if (!user) return fail("unauthenticated", "Auth required.", 401, { requestId });
+  const ativa = await orgAtivaDaApi(user, requestId);
   if (!ativa.ok) return ativa.response;
   const activeOrg = ativa.org;
   if (!activeOrg) {
     return fail(
       "no_active_org",
-      traduzir("No active organization.", authUser?.idioma ?? "pt-BR"),
+      traduzir("No active organization.", user.idioma),
       403,
       { requestId },
     );
   }
+  const supabase = await createClient();
 
   const org = activeOrg.orgId;
   const sp = req.nextUrl.searchParams;

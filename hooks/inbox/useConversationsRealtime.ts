@@ -223,7 +223,13 @@ export function useConversationsRealtime(
         : undefined,
   });
 
-  const onChange = useCallback(() => agendarRecargaDasConversas(qc), [qc]);
+  const onChange = useCallback((payload: unknown) => {
+    // O evento serve apenas para escolher o detalhe que precisa de nova leitura.
+    // Na reconexão ou sem id confiável, revalidar todos os detalhes ativos.
+    const evento = payload as { new?: { id?: unknown }; old?: { id?: unknown } } | null;
+    const id = evento?.new?.id ?? evento?.old?.id;
+    agendarRecargaDasConversas(qc, typeof id === "string" && id ? id : undefined);
+  }, [qc]);
 
   // G4-01 (visibility_mode): a subscription postgres_changes HERDA a RLS de
   // SELECT de `conversations` — o Supabase Realtime avalia as policies do usuário
@@ -276,6 +282,7 @@ export function useConversationsRealtime(
       return `${conversas.length}:${maior}`;
     },
     ultimaEntrega,
+    somenteVisivel: true,
     enabled: !!orgId,
   });
 

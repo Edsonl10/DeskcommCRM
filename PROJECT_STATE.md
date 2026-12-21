@@ -1,5 +1,10 @@
 # PROJECT_STATE
 
+## Redução de consultas do Inbox (21/12/2026)
+- Leituras de lista, detalhe, contagem, histórico e contato usam a identidade validada do pedido uma vez por rota. Mantidos proxy, vínculo, suporte, suspensão, MFA e RLS. Aba oculta adia recargas de tela, confere ao voltar e continua recebendo avisos. No primeiro plano os contadores agrupam eventos por um segundo e o detalhe acompanha o id afetado. Contrato em `docs/features/consumo-inbox.md`.
+- Sem migração, mudança no distribuidor ou parâmetros de cobrança. Typecheck, lint sem erros, guardas de canal, papéis e fragmentos aprovados. Passaram 1.494 testes direcionados. Em simulação de quatro eventos com a aba oculta, 22 leituras passaram a zero enquanto oculta e cinco na retomada. A redução mensal só pode ser medida após a adoção da versão.
+- A fonte parte de `44a0a87`. Para publicar, comparar com o aplicativo instalado `b66e279`, preservar o distribuidor e os demais serviços, validar backup e retorno. Verificar a saúde e a versão da implantação antes de concluir. O ensaio local não cobre o E2E completo com banco fresco.
+
 ## Publicado — fila compartilhada do setor (15/12/2026)
 - Aguardando reúne a espera pessoal e a fila humana do setor. Sem equipe disponível, o primeiro aceite define o responsável. A distribuição normal continua quando há equipe disponível. Ver `docs/features/fila-compartilhada-setor.md`.
 - Migração 9011 aplicada após backup. Aplicativo `b66e279` combina a versão `80af252` com a fila do PR #52. Distribuidor `cbf6b57`. Saúde pública e interna confirmada. O agendador e a sessão do WhatsApp foram preservados.
