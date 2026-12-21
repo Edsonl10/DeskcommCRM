@@ -80,6 +80,7 @@ export function useConversationCounts(
     // voltaria a mentir, agora pelo cache. Seria o mesmo defeito por outra porta.
     queryKey: ["conversation-counts", orgId, sufixo],
     enabled: !!orgId,
+    refetchOnWindowFocus: true,
     refetchInterval: 30_000,
     queryFn: () =>
       apiClient

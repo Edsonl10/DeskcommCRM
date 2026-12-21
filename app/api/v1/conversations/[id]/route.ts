@@ -56,24 +56,16 @@ function idInvalido(id: string): boolean {
 export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
   const requestId = randomUUID();
   const { id } = await ctx.params;
-  const supabase = await createClient();
-
-  const {
-    data: { user },
-    error: authErr,
-  } = await supabase.auth.getUser();
-  if (authErr || !user) {
-    return fail("unauthenticated", "Auth required.", 401, { requestId });
-  }
-
-  const authUser = await loadAuthUser();
-  const t = (texto: string) => traduzir(texto, authUser?.idioma ?? "pt-BR");
-  const ativa = await orgAtivaDaApi(authUser, requestId);
+  const user = await loadAuthUser();
+  if (!user) return fail("unauthenticated", "Auth required.", 401, { requestId });
+  const t = (texto: string) => traduzir(texto, user.idioma);
+  const ativa = await orgAtivaDaApi(user, requestId);
   if (!ativa.ok) return ativa.response;
   const activeOrg = ativa.org;
   if (!activeOrg) {
     return fail("no_active_org", t("No active organization."), 403, { requestId });
   }
+  const supabase = await createClient();
   if (idInvalido(id)) {
     return fail("not_found", "Conversa não encontrada.", 404, { requestId });
   }
@@ -85,7 +77,7 @@ export async function GET(_req: NextRequest, ctx: RouteCtx): Promise<Response> {
         organization_id: activeOrg.orgId,
         actor: { type: "user", id: user.id },
         requestId,
-        idioma: authUser?.idioma,
+        idioma: user.idioma,
       },
       id,
     );

@@ -53,6 +53,8 @@ interface Opts<T> {
   ultimaEntrega: RefObject<number | null>;
   /** De quanto em quanto tempo conferir. */
   intervaloMs?: number;
+  /** O Inbox recebe avisos em canal próprio, mesmo com o painel oculto. */
+  somenteVisivel?: boolean;
   enabled?: boolean;
 }
 
@@ -70,6 +72,7 @@ export function useRefetchDeSeguranca<T>({
   assinatura,
   ultimaEntrega,
   intervaloMs = 45_000,
+  somenteVisivel = false,
   enabled = true,
 }: Opts<T>): RefetchDeSeguranca {
   const qc = useQueryClient();
@@ -91,9 +94,11 @@ export function useRefetchDeSeguranca<T>({
   }, [assinatura]);
 
   const verificar = useCallback(async () => {
+    if (somenteVisivel && document.visibilityState === "hidden") return;
     const antes = assinaturaRef.current(qc.getQueryData<T>(queryKey));
 
-    await qc.refetchQueries({ queryKey, exact: true });
+    // Ao voltar, o próprio React Query pode já ter iniciado a mesma leitura.
+    await qc.refetchQueries({ queryKey, exact: true }, { cancelRefetch: !somenteVisivel });
 
     const depois = assinaturaRef.current(qc.getQueryData<T>(queryKey));
 
@@ -122,7 +127,7 @@ export function useRefetchDeSeguranca<T>({
     });
     // `ultimaEntrega` é ref (identidade estável): entra na lista por higiene,
     // sem recriar o callback nem reiniciar o intervalo.
-  }, [qc, queryKey, ultimaEntrega]);
+  }, [qc, queryKey, ultimaEntrega, somenteVisivel]);
 
   useEffect(() => {
     if (!enabled) return;

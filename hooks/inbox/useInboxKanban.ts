@@ -47,6 +47,7 @@ export function useContagensKanban(
   return useQuery({
     queryKey: ["conversation-counts", "kanban", orgId, params],
     enabled: !!orgId && etiquetas.length > 0,
+    refetchOnWindowFocus: true,
     refetchInterval: 30_000,
     queryFn: () =>
       apiClient
