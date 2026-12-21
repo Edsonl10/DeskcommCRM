@@ -1,9 +1,10 @@
 # PROJECT_STATE
 
-## Redução de consultas do Inbox (21/12/2026)
+## Publicado — redução de consultas do Inbox (21/12/2026)
 - Leituras de lista, detalhe, contagem, histórico e contato usam a identidade validada do pedido uma vez por rota. Mantidos proxy, vínculo, suporte, suspensão, MFA e RLS. Aba oculta adia recargas de tela, confere ao voltar e continua recebendo avisos. No primeiro plano os contadores agrupam eventos por um segundo e o detalhe acompanha o id afetado. Contrato em `docs/features/consumo-inbox.md`.
 - Sem migração, mudança no distribuidor ou parâmetros de cobrança. Typecheck, lint sem erros, guardas de canal, papéis e fragmentos aprovados. Passaram 1.494 testes direcionados. Em simulação de quatro eventos com a aba oculta, 22 leituras passaram a zero enquanto oculta e cinco na retomada. A redução mensal só pode ser medida após a adoção da versão.
-- A fonte parte de `44a0a87`. Para publicar, comparar com o aplicativo instalado `b66e279`, preservar o distribuidor e os demais serviços, validar backup e retorno. Verificar a saúde e a versão da implantação antes de concluir. O ensaio local não cobre o E2E completo com banco fresco.
+- PR #53 integrado em `fa2fd8d` com árvore igual à fonte instalada `5fbe73e`. Backup do banco e das sessões validado antes de trocar somente o app. Retorno preparado para `b66e279`. Seis serviços preservados. Saúde interna e pública confirmada com Supabase, Redis e WAHA operacionais. O Inbox autenticado carregou as abas e contagens. As rotas de lista e contagens recusaram requisições sem sessão.
+- A suíte local aprovou 2.135 arquivos de teste. Os seis afetados por restrições de rede e IPC passaram em contêiner isolado. A simulação conjunta de mensagens e avisos confirmou as regras de notificação com a aba oculta. GitHub Actions sem execução, E2E completo com banco novo pendente. Após a equipe atualizar as abas, comparar janelas de uso semelhante e o volume diário de logs.
 
 ## Publicado — fila compartilhada do setor (15/12/2026)
 - Aguardando reúne a espera pessoal e a fila humana do setor. Sem equipe disponível, o primeiro aceite define o responsável. A distribuição normal continua quando há equipe disponível. Ver `docs/features/fila-compartilhada-setor.md`.
